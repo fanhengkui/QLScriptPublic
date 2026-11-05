@@ -93,6 +93,7 @@ function todayText() {
 }
 
 async function request(options) {
+    // console.log(options)
     const res = await axios.request({
         timeout: 25000,
         validateStatus: () => true,
@@ -167,6 +168,7 @@ class OppoTask {
             openid: this.openId || "",
             sa_distinct_id: this.openId || "",
             constToken: this.sessionId || "",
+            's_channel': 'program_wx',
             Cookie: [
                 `NEWOPPOSID=${encodeURIComponent(this.encryptedSession || "")}`,
                 `sessionId=${encodeURIComponent(this.sessionId || "")}`,
@@ -237,8 +239,7 @@ class OppoTask {
         const userName = this.memberInfo.userName || this.baseInfo.userName || "未知";
         const phone = this.baseInfo.pnumber ? `，手机号: ${this.baseInfo.pnumber}` : "";
         this.log(
-            `用户信息: ${userName}${phone}，积分: ${this.memberInfo.pointAmount ?? 0}，成长值: ${
-                this.memberInfo.growthValue ?? 0
+            `用户信息: ${userName}${phone}，积分: ${this.memberInfo.pointAmount ?? 0}，成长值: ${this.memberInfo.growthValue ?? 0
             }，等级: ${this.memberInfo.gradeCode || "未知"}`
         );
     }
@@ -310,10 +311,12 @@ class OppoTask {
         const award = this.todayAward(detail);
         const signed = Number(award.status) === 1;
         this.log(
-            `签到详情: ${signed ? "今日已签" : "今日未签"}，已签天数: ${detail.signInDayNum ?? 0}，今日奖励: ${
-                award.awardValue ?? "-"
+            `签到详情: ${signed ? "今日已签" : "今日未签"}，已签天数: ${detail.signInDayNum ?? 0}，今日奖励: ${award.awardValue ?? "-"
             }${award.awardType !== undefined ? awardTypeName(award.awardType) : ""}`
         );
+        if (detail.activityId) {
+            this.taskActivityId = detail.activityId;
+        }
         return { detail, signed };
     }
 
@@ -335,6 +338,68 @@ class OppoTask {
         await this.querySignDetail();
     }
 
+    async queryTaskList() {
+        const result = await this.h5Request("GET", "/api/cn/oapi/marketing/task/queryTaskList", {
+            activityId: '1919591795180969984',
+            source: "c",
+        });
+        const data = result.data || {};
+        if (data.taskDTOList) {
+            var taskDTOList = data.taskDTOList;
+            for (let item of taskDTOList) {
+                this.log(`任务：${item.taskName},${item.taskStatus == 1 ? '待完成' : (item.taskStatus == 2 ? '待领取' : '已完成')}`)
+                if (item.taskStatus == 1) {
+                    await this.signInOrShareTask(item.taskId)
+                    await $.wait(2e3, 4e3)
+                    await this.receiveAward(item.taskId)
+                } else if (item.taskStatus == 2) {
+                    await this.receiveAward(item.taskId)
+                }
+            }
+        }
+    }
+
+    async checkCrowd(taskId) {
+        const result = await this.h5Request("GET", "/api/cn/oapi/marketing/task/checkCrowd", {
+            activityId: '1919591795180969984',
+            taskId: taskId,
+        });
+        const data = result.data || {};
+        if (data) {
+
+        }
+    }
+
+    async signInOrShareTask(taskId, taskType) {
+        const result = await this.h5Request("GET", "/api/cn/oapi/marketing/taskReport/signInOrShareTask", {
+            activityId: '1919591795180969984',
+            taskId: taskId,
+            taskType: 1,
+        });
+        const data = result.data || {};
+        if (data) {
+
+        }
+    }
+
+    async receiveAward(taskId) {
+        try {
+            const result = await this.h5Request("GET", "/api/cn/oapi/marketing/task/receiveAward", {
+                activityId: '1919591795180969984',
+                taskId: taskId,
+                creditsAddActionId: this.creditsAddActionId,
+                business: BUSINESS,
+            });
+            const data = result.data || {};
+            if (data) {
+
+            }
+        } catch (err) {
+            this.log(`${err.message ? err.message : err}`)
+        }
+
+    }
+
     async run() {
         try {
             this.log(`开始执行 ${APP.name}`);
@@ -343,6 +408,7 @@ class OppoTask {
             await this.queryEntrance();
             await this.discoverSignActivity();
             await this.signIn();
+            await this.queryTaskList();
             await this.queryMember();
         } catch (e) {
             this.log(`执行失败: ${e.message || e}`);
