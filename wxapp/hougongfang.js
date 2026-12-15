@@ -38,6 +38,8 @@ const USER_AGENT =
 
 const EP_LOGIN = "/YUN/api/onLogin.aspx";
 const EP_SIGN = "/YUN/Game/2021/QianDao/QianDaoAjax_By28.aspx";
+const EP_REN_WU_JB = "/YUN//Game/2024/RenWuJB/AjaxGo.aspx";
+const EP_TASK_LIST = "/YUN//Game/2024/RenWuJB/AjaxGet.aspx";
 const EP_USER = null;
 
 const wechat = new WeChatServer({
@@ -113,7 +115,7 @@ class Task {
             xweb_xhr: "1",
             ...(epHeaders || {}),
         };
-        if (withAuth && this.token) headers["sessionid"] = this.token;        if (withAuth && this.token) headers["Cookie"] = `user=SessionID=${this.token}`;
+        if (withAuth && this.token) headers["sessionid"] = this.token; if (withAuth && this.token) headers["Cookie"] = `user=SessionID=${this.token}`;
 
         const payload = body || {};
 
@@ -190,7 +192,7 @@ class Task {
         if (needLog) {
             const bits = [];
             for (const k of ["nickname", "nickName", "name", "memberId", "integral", "points",
-                             "point", "score", "credits", "balance", "coin", "amount"]) {
+                "point", "score", "credits", "balance", "coin", "amount"]) {
                 if (d && d[k] !== undefined && d[k] !== null && d[k] !== "") bits.push(`${k}=${d[k]}`);
             }
             this.log(`会员: ${bits.join(" ") || short(d, 120)}`);
@@ -199,7 +201,7 @@ class Task {
     }
 
     async sign(retry = true) {
-        const res = await this.request(EP_SIGN, {}, true, "POST", { op: "now", vers: new Date().toISOString().slice(0,10).replace(/-/g, "") }, null);
+        const res = await this.request(EP_SIGN, {}, true, "POST", { op: "now", vers: new Date().toISOString().slice(0, 10).replace(/-/g, "") }, null);
         if (isOk(res)) return this.log("✅ 签到成功");
         if (isAlreadyDone(msgOf(res))) return this.log(`✅ 今日已签到（${msgOf(res)}）`);
         if (isNotRegistered(msgOf(res))) {
@@ -214,6 +216,39 @@ class Task {
         this.log(`❌ 签到失败: ${msgOf(res)}`);
     }
 
+    async doTask(task) {
+        try {
+            const res = await this.request(EP_REN_WU_JB + `?cid=${task.cid}`, {}, true, "POST", null, null);
+            if (!isOk(res)) {
+                if (needLog) this.log(`${task.name}失败: ${msgOf(res)}`);
+            } else {
+                this.log(`✅ ${task.name}成功！`);
+            }
+
+        } catch (err) {
+            this.log(`${task.name}失败: ${err.message ? err.message : err}`)
+        }
+    }
+
+    async taskList() {
+        const res = await this.request(EP_TASK_LIST + `?op=getdata&pid=8001`, {}, true, "POST", null, null);
+        if (!isOk(res)) {
+            if (needLog) this.log(`查询任务失败: ${msgOf(res)}`);
+        } else {
+            var list = res.list;
+            var listIds = [9, 20];
+            for (let task of list) {
+                if (listIds.indexOf(task.cid) > -1) {
+                    this.log(`任务【${task.name}】,状态 ${task.complete_status == 1 ? '已完成✅' : '待完成'}`)
+                    if (task.complete_status == 0) {
+                        await this.doTask(task);
+                        await $.wait(3000)
+                    }
+                }
+            }
+        }
+    }
+
     async run() {
         if (!this.account.openid) {
             this.log("跳过：变量值里没有 openid");
@@ -223,6 +258,7 @@ class Task {
             await this.ensureLogin();
             await this.queryUser();
             await this.sign();
+            await this.taskList();
         } catch (e) {
             this.log(`执行失败: ${e.message || e}`);
         }
