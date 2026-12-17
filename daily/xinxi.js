@@ -47,7 +47,7 @@ class Task {
         if (this.goods) {
             $.log(`===========积分物品统计===========`)
             for (let item of this.goods) {
-                $.log(`积分物品【${item.name}】,库存：${item.stock}`)
+                $.log(`积分物品【${item.name} - ${item.miniDisplayPrice}】,库存：${item.stock}`)
             }
             $.log(`===========积分物品统计===========`)
         }
