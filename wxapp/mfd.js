@@ -88,7 +88,6 @@ class Task {
         this.account = String(account || "").trim();
         this.openId = "";
         this.unionId = "";
-        this.memberId = "";
         this.phone = "";
         this.groupId = "";
         this.agentId = "";
@@ -100,16 +99,16 @@ class Task {
         const cached = this.getCachedToken();
         if (cached) {
             this.applyToken(cached);
-            $.log(`账号[${this.index}] 使用缓存登录态: memberId=${shortValue(this.memberId)}`);
+            $.log(`账号[${this.index}] 使用缓存登录态: openId=${shortValue(this.account)}`);
             if (!(await this.checkLogin())) {
                 this.removeCachedToken();
                 $.log(`账号[${this.index}] 缓存登录态失效，重新登录`);
             }
         }
 
-        if (!this.memberId) {
+        if (!this.accessToken) {
             await this.loginByWxCode();
-            if (!this.memberId) return;
+            if (!this.accessToken) return;
         }
 
         await this.getMemberInfo();
@@ -121,21 +120,19 @@ class Task {
     getCachedToken() {
         const cache = readTokenCache();
         const item = cache[this.account];
-        if (!item || !item.memberId) return null;
+        if (!item) return null;
         return item;
     }
 
     saveCachedToken() {
-        if (!this.memberId) return;
         const cache = readTokenCache();
         cache[this.account] = {
             openId: this.openId,
             unionId: this.unionId,
-            memberId: this.memberId,
             phone: this.phone,
             groupId: this.groupId,
             agentId: this.agentId,
-            accessToken:this.accessToken,
+            accessToken: this.accessToken,
             updatedAt: new Date().toISOString(),
         };
         writeTokenCache(cache);
@@ -149,7 +146,6 @@ class Task {
         }
         this.openId = "";
         this.unionId = "";
-        this.memberId = "";
         this.phone = "";
         this.groupId = "";
         this.agentId = "";
@@ -159,7 +155,6 @@ class Task {
     applyToken(data = {}) {
         this.openId = data.openId || "";
         this.unionId = data.unionId || "";
-        this.memberId = data.memberId || "";
         this.accessToken = data.accessToken || "";
         this.phone = data.phone || "";
         this.groupId = data.groupId || "";
@@ -176,10 +171,9 @@ class Task {
             tenantId: TENANT_ID,
             wxAppid: MINI_APP_ID,
             groupId: this.groupId || "",
-            'X-Token':this.accessToken || "",
+            'X-Token': this.accessToken || "",
             ...extra,
         };
-        if (this.memberId) headers.userId = this.memberId;
         return headers;
     }
 
@@ -240,12 +234,11 @@ class Task {
             const data = result.data || {};
             this.openId = data.openId || "";
             this.unionId = data.unionId || "";
-            this.memberId = String(data.memberId || "");
             this.accessToken = data.accessToken;
             this.phone = data.phone || "";
-            if (!this.memberId) throw new Error(`登录响应未返回 memberId: ${JSON.stringify(result)}`);
+            if (!this.accessToken) throw new Error(`登录响应未返回 phone: ${JSON.stringify(result)}`);
             this.saveCachedToken();
-            $.log(`账号[${this.index}] 登录成功: memberId=${shortValue(this.memberId)} ${maskPhone(this.phone)}`);
+            $.log(`账号[${this.index}] 登录成功: openId=${shortValue(this.openId)} ${maskPhone(this.phone)}`);
         } catch (e) {
             $.log(`账号[${this.index}] 登录失败: ${e.message || e}`);
         }
@@ -265,7 +258,7 @@ class Task {
         const result = await this.request({
             method: "POST",
             apiPath: "/tnew/myfoodiepet-member/v1/member/queryByMemberId",
-            data: memberSignature(this.memberId),
+            data: { "timestamp": Date.now() },
         });
         return result.data || {};
     }
@@ -287,7 +280,7 @@ class Task {
     async getContinuousDays() {
         try {
             const result = await this.request({
-                apiPath: `/tnew/myfoodiepet-member/v1/member/continuous-days/${this.memberId}`,
+                apiPath: `/tnew/myfoodiepet-member/v1/member/continuous-days`,
             });
             const data = result.data || {};
             this.signedToday = data.signedToday;
@@ -308,7 +301,7 @@ class Task {
             const result = await this.request({
                 method: "POST",
                 apiPath: "/tnew/myfoodiepet-member/v1/member/sign",
-                data: { memberId: this.memberId },
+                data: {},
             });
             $.log(`账号[${this.index}] 签到成功: ${result.msg || result.message || "ok"}`);
         } catch (e) {
