@@ -43,6 +43,7 @@ const UA =
 
 const EP_LOGIN = "/api-gw/oauthserver/applet/v1/jscode2session";
 const EP_USERINFO = "/api-gw/oauthserver/applet/v1/userinfo/query";
+const EP_USERINFO_V2 = "/api-gw/zjBaseServer/minetab/v2/user/additional/info";
 const EP_SIGN = "/api-gw/zjBaseServer/daily/sign";
 
 const wechat = new WeChatServer({
@@ -103,6 +104,9 @@ class Task {
         try { const res = await this.request(EP_USERINFO, { accountToken: this.token }, { isSign256: true, delToken: false }); if (res && res.retCode == '00000') { return Promise.resolve(true) } } catch (e) { }
         return Promise.resolve(false)
     }
+    async getMyInfo(){
+        try { const res = await this.request(EP_USERINFO_V2, { channel: "ZHI_JIA" }, { isSign256: true, delToken: false }); if (res && res.retCode == '00000') { this.log(`用户积分：${res.data.haibei}`); } } catch (e) { }
+    }
     async getCode() {
         const { data } = await wechat.getCode(this.account.openid);
         if (data && data.status === false) throw new Error(`wx_server 取code失败: ${data.message || short(data)}`);
@@ -149,6 +153,7 @@ class Task {
         try {
             await this.ensureLogin();
             await this.sign();
+            await this.getMyInfo()
         } catch (e) {
             if (String(e.message).startsWith("NO_ACCOUNT")) {
                 this.log("⚠️ 该微信号还没在海尔智家注册会员，先在小程序里登录注册一次再跑");
