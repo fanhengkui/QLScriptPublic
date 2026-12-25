@@ -98,6 +98,11 @@ class Task {
         if (res.status !== 200) { if (res.data && typeof res.data === "object") return res.data; throw new Error(`${apiPath} HTTP ${res.status}: ${short(res.data)}`); }
         return res.data;
     }
+
+    async memberInfo() {
+        try { const res = await this.request(EP_USERINFO, { accountToken: this.token }, { isSign256: true, delToken: false }); if (res && res.retCode == '00000') { return Promise.resolve(true) } } catch (e) { }
+        return Promise.resolve(false)
+    }
     async getCode() {
         const { data } = await wechat.getCode(this.account.openid);
         if (data && data.status === false) throw new Error(`wx_server 取code失败: ${data.message || short(data)}`);
@@ -117,7 +122,7 @@ class Task {
             if (oid) { this.unregistered = true; throw new Error("NO_ACCOUNT:未注册海尔智家会员"); }
             throw new Error(`登录未返回 accountToken: ${short(res)}`);
         }
-        try { await this.request(EP_USERINFO, {}); } catch (e) {}
+
         const cache = readCache();
         cache[this.account.openid] = { token: this.token, updatedAt: new Date().toISOString() };
         writeCache(cache);
@@ -131,18 +136,13 @@ class Task {
         }
         const msg = res?.retInfo || res?.message || res?.msg || short(res);
         if (/已签|签到过|重复|已完成/.test(String(msg))) return this.log(`✅ 今日已签到（${msg}）`);
-        if (retry && /token|登录|未授权|失效|过期|未登录|鉴权/i.test(String(msg))) {
-            this.log("会话失效，重新登录后重试");
-            this.token = "";
-            await this.login();
-            return this.sign(false);
-        }
+
         this.log(`❌ 签到失败: ${msg}`);
     }
     async ensureLogin() {
         const cached = readCache()[this.account.openid] || {};
         if (!this.token && cached.token) { this.token = cached.token; this.log("使用缓存token"); return; }
-        if (!this.token) await this.login();
+        if (!(this.token && await this.memberInfo())) { this.token = ""; await this.login(); }
     }
     async run() {
         if (!this.account.openid) { this.log("跳过：变量值里没有 openid"); return; }
